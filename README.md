@@ -8,11 +8,11 @@ Check a proposed spot or perpetual order against public depth, native trading ru
 
 ## Install and run
 
-Use Node.js 22.14 or newer and npm. The GitHub commands use the task branch. For repeatable installations, pin a reviewed commit in place of the branch.
+Use Node.js 22.14 or newer and npm.
 
 ```sh
-npx -y github:LostInSpacexoxo/risk-compliance-mcp#codex/risk-compliance-mcp --help
-npm install github:LostInSpacexoxo/risk-compliance-mcp#codex/risk-compliance-mcp
+npx -y github:LostInSpacexoxo/risk-compliance-mcp --help
+npm install github:LostInSpacexoxo/risk-compliance-mcp
 npx risk-compliance-mcp
 # Or start a local Streamable HTTP endpoint
 npx risk-compliance-mcp --http --port 3000
@@ -27,7 +27,7 @@ Stdio reserves stdout for MCP. HTTP accepts MCP POST requests at `http://127.0.0
 ### Claude Code
 
 ```sh
-claude mcp add --transport stdio risk-compliance -- npx -y github:LostInSpacexoxo/risk-compliance-mcp#codex/risk-compliance-mcp
+claude mcp add --transport stdio risk-compliance -- npx -y github:LostInSpacexoxo/risk-compliance-mcp
 ```
 
 ### Claude Desktop and Cursor
@@ -39,10 +39,7 @@ Merge this entry into Claude Desktop's `claude_desktop_config.json` or Cursor's 
   "mcpServers": {
     "risk-compliance": {
       "command": "npx",
-      "args": [
-        "-y",
-        "github:LostInSpacexoxo/risk-compliance-mcp#codex/risk-compliance-mcp"
-      ]
+      "args": ["-y", "github:LostInSpacexoxo/risk-compliance-mcp"]
     }
   }
 }
@@ -55,7 +52,7 @@ Add this table to `~/.codex/config.toml`.
 ```toml
 [mcp_servers.risk-compliance]
 command = "npx"
-args = ["-y", "github:LostInSpacexoxo/risk-compliance-mcp#codex/risk-compliance-mcp"]
+args = ["-y", "github:LostInSpacexoxo/risk-compliance-mcp"]
 ```
 
 ## Tools
@@ -121,6 +118,19 @@ The built server returned the following `result.structuredContent`. It also supp
 ```
 
 Here the buy limit would rest below the ask. The depth estimate models taking liquidity immediately. The reserved amount uses the rounded limit.
+
+### Live keyless MCP verification (stdio and Streamable HTTP)
+
+Observed against live public exchange endpoints with zero API keys (`RISK_COMPLIANCE_MCP_LIVE_DATA=1 npm run test:live` passed all 10 exchanges over both stdio and Streamable HTTP):
+
+- `get_market_risk_snapshot` (`["binance","bybit","okx","hyperliquid"]`, `perp`, `BTC`, `depth: 5`):
+  - `binance` `BTCUSDT` bid `50022.9` / ask `50023` (`0.0200 bps`, tick `0.1`, minSize `0.001`)
+  - `bybit` `BTCUSDT` bid `50029.7` / ask `50029.8` (`0.0200 bps`, tick `0.1`, minSize `0.001`)
+  - `okx` `BTC-USDT-SWAP` bid `50025.2` / ask `50025.3` (`0.0200 bps`, tick `0.1`, minSize `0.01`)
+  - `hyperliquid` `BTC` bid `50026` / ask `50027` (`0.1999 bps`, tick `1`, minSize `0.00001`)
+- `evaluate_pretrade_risk` (`bybit`, `perp`, `BTC`, buy market `$50`): `{"approved":false,"reasons":[{"code":"BELOW_MIN_SIZE"}]}`
+- `submit_guarded_order` (`okx`, `spot`, `ETH`, buy market `$25`, default dry-run): `{"approved":true,"roundedOrder":{"symbol":"ETH-USDT","side":"buy","size":"0.015717","limitPrice":"1590.63","timeInForce":"IOC"},"dryRun":true,"submitted":false}`
+- `trip_kill_switch` (`{"cancel":"none"}`) followed by `evaluate_pretrade_risk`: `{"approved":false,"reasons":[{"code":"KILL_SWITCH"}]}`
 
 ## Policy and accounting
 
