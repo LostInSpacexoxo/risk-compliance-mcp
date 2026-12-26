@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.LostInSpacexoxo/risk-compliance-mcp",
+  "description": "Pre-trade risk checks, exposure caps and a session kill switch for ten exchanges.",
+  "repository": {
+    "url": "https://github.com/LostInSpacexoxo/risk-compliance-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "risk-compliance-mcp",
+      "version": "0.1.0",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
