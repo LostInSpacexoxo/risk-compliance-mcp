@@ -19,9 +19,8 @@ import {
 
 export const disclosure =
   "Hyperliquid SDK referral SIEBLY and 0.1% builder-fee approval (may be automatic with a main wallet).";
-type Tracked = {
-  exchange: Exchange;
-  market: Market;
+type Venue = { exchange: Exchange; market: Market };
+type Tracked = Venue & {
   symbol: string;
   id: string;
 };
@@ -53,7 +52,7 @@ export class Session {
       const line = Buffer.from(JSON.stringify(entry) + "\n");
       if (writeSync(this.fd, line) !== line.length) throw Error();
       fsyncSync(this.fd);
-      this.recent = [...this.recent.slice(-19), entry];
+      this.recent = [...this.recent.slice(-19), structuredClone(entry)];
     } catch {
       this.tripped = true;
       throw Error("Journal unavailable");
@@ -141,9 +140,11 @@ export class Session {
   private async cancel(t: Trip) {
     const live = this.live && t.confirmLive && t.cancel !== "none";
     const results = [];
-    const targets =
+    const markets: Market[] =
+      t.market === "all" ? ["spot", "perp"] : t.market ? [t.market] : [];
+    const targets: (Venue | Tracked)[] =
       t.cancel === "exchange"
-        ? [{ exchange: t.exchange!, market: t.market! }]
+        ? markets.map((market) => ({ exchange: t.exchange!, market }))
         : t.cancel === "session"
           ? [...this.orders]
           : [];
@@ -154,9 +155,8 @@ export class Session {
         try {
           const c = this.broker(target.exchange, target.market);
           if ("id" in target) {
-            const tracked = target as Tracked;
-            await c.cancel(tracked.symbol, tracked.id);
-            this.orders.delete(tracked);
+            await c.cancel(target.symbol, target.id);
+            this.orders.delete(target);
           } else {
             await c.cancelAll();
             for (const o of this.orders)
@@ -182,7 +182,7 @@ export class Session {
     switch (name) {
       case "get_risk_policy":
         schemas[name].parse(args);
-        return { ...state, policy: this.policy };
+        return { ...state, policy: structuredClone(this.policy) };
       case "get_session_exposure":
         schemas[name].parse(args);
         return {
@@ -191,8 +191,8 @@ export class Session {
           remaining: new D(this.policy.maxSessionNotional)
             .minus(this.exposure)
             .toFixed(),
-          trackedOrders: [...this.orders],
-          recentAudit: this.recent,
+          trackedOrders: structuredClone([...this.orders]),
+          recentAudit: structuredClone(this.recent),
         };
       case "get_market_risk_snapshot": {
         const { exchanges, market, symbol, depth } = schemas[name].parse(args);

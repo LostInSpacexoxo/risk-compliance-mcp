@@ -22,7 +22,7 @@ const symbol = z
 const positive = z
   .string()
   .regex(/^(0|[1-9]\d{0,15})(\.\d{1,20})?$/)
-  .refine((v) => new D(v).gt(0));
+  .refine((v) => /[1-9]/.test(v));
 const venue = { exchange, market };
 const proposal = {
   ...venue,
@@ -61,7 +61,7 @@ export const schemas = {
     .strictObject({
       cancel: z.enum(["none", "session", "exchange"]).default("none"),
       exchange: exchange.optional(),
-      market: market.optional(),
+      market: z.union([market, z.literal("all")]).optional(),
       confirmLive: z.boolean().default(false),
     })
     .refine((v) =>
@@ -104,7 +104,9 @@ export function native({ exchange, market, symbol }: Instrument) {
 export const policySchema = z.strictObject({
   maxOrderNotional: positive.default("100"),
   maxSessionNotional: positive.default("500"),
-  maxSlippageBps: positive.refine((v) => new D(v).lt(10000)).default("25"),
+  maxSlippageBps: positive
+    .pipe(z.string().refine((v) => new D(v).lt(10000)))
+    .default("25"),
   maxSpreadBps: positive.default("20"),
   allowedExchanges: list.default([...exchanges]),
   allowedSymbols: z.array(symbol).min(1).default(["BTC", "ETH"]),

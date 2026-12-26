@@ -18,7 +18,7 @@ export async function getMarketRiskSnapshot(
   input: Instrument,
   depth = 20,
 ): Promise<Snapshot> {
-  const { market, symbol: requested } = schemas.get_market_risk_snapshot.parse({
+  schemas.get_market_risk_snapshot.parse({
     exchanges: [input.exchange],
     market: input.market,
     symbol: input.symbol,
@@ -26,8 +26,8 @@ export async function getMarketRiskSnapshot(
   });
   const i = {
     exchange: input.exchange,
-    market,
-    symbol: native({ ...input, symbol: requested }),
+    market: input.market,
+    symbol: native(input),
   };
   try {
     return await read(i, depth);
@@ -204,7 +204,13 @@ async function read(i: Instrument, depth: number): Promise<Snapshot> {
         i,
         depth,
         b,
-        rules(s.order_price_round, 1, s.order_size_min, 0, s.quanto_multiplier),
+        rules(
+          s.order_price_round,
+          s.enable_decimal ? s.order_size_min : 1,
+          s.order_size_min,
+          0,
+          s.quanto_multiplier,
+        ),
         perp(s.mark_price!, s.index_price!, s.funding_rate!),
       );
     }
@@ -376,12 +382,14 @@ async function read(i: Instrument, depth: number): Promise<Snapshot> {
         prices = perp(t.markPx, t.oraclePx, t.funding);
       } else {
         const m = await c.getSpotMetadata();
+        const tokens = new Map(m.tokens.map((t) => [t.index, t]));
         const pair = m.universe.find(
           (p) =>
             p.name === symbol ||
-            p.tokens.map((index) => m.tokens[index].name).join("/") === symbol,
+            p.tokens.map((index) => tokens.get(index)!.name).join("/") ===
+              symbol,
         )!;
-        places = m.tokens[pair.tokens[0]].szDecimals;
+        places = tokens.get(pair.tokens[0])!.szDecimals;
         coin = pair.name;
       }
       const { levels } = await c.getOrderBook({ coin });

@@ -95,7 +95,7 @@ export function evaluateBook(
     .abs()
     .mul(10000)
     .div(best.mul(size));
-  const reserved = D.max(limit, buy ? limit : best).mul(size);
+  const reserved = (buy ? limit : D.max(limit, best)).mul(size);
   const projected = reserved.plus(exposure);
   const reasons: Rejection[] = [];
   function cap(code: string, value: InstanceType<typeof D>, limit: string) {
@@ -142,6 +142,8 @@ export async function evaluatePretradeRisk(
 ): Promise<Decision> {
   const o = schemas.evaluate_pretrade_risk.parse(input),
     policy = policySchema.parse(settings);
+  const used = new D(exposure);
+  if (!used.isFinite() || used.lt(0)) return reject("INVALID_EXPOSURE");
   if (!policy.allowedExchanges.includes(o.exchange))
     return reject("EXCHANGE_DENIED");
   if (

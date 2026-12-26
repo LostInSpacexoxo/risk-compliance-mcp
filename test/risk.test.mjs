@@ -192,3 +192,26 @@ test("ambiguous submissions latch, retain exposure, and do not echo SDK exceptio
   assert.equal(state.exposure, "150.3");
   assert.ok(!(read() + JSON.stringify({ result, state })).includes(opaque));
 });
+test("explicit all-market cancellation attempts both markets despite partial failure", async (t) => {
+  const calls = [];
+  const { session } = setup(t, {
+    async cancelAll() {
+      calls.push("attempt");
+      if (calls.length === 1) throw Error();
+    },
+  });
+  const result = await session.call("trip_kill_switch", {
+    cancel: "exchange",
+    exchange: "binance",
+    market: "all",
+    confirmLive: true,
+  });
+  assert.deepEqual(
+    result.cancellations.map((c) => [c.market, c.status]),
+    [
+      ["spot", "failed"],
+      ["perp", "requested"],
+    ],
+  );
+  assert.equal(calls.length, 2);
+});

@@ -38,7 +38,7 @@ function server(session: Session) {
     const local = name === "get_session_exposure" || name === "get_risk_policy";
     return {
       name,
-      description: descriptions[name],
+      description: descriptions[name] + (session.live ? " " + disclosure : ""),
       inputSchema: z.toJSONSchema(schemas[name], {
         io: "input",
         target: "draft-7",
