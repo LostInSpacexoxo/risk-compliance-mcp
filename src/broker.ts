@@ -24,11 +24,6 @@ export interface Broker {
 function check(condition: unknown): asserts condition {
   if (!condition) throw Error("SDK request failed");
 }
-function id(value: unknown) {
-  check(typeof value === "string" || Number.isSafeInteger(value));
-  check(/^[A-Za-z0-9_-]{1,128}$/.test(String(value)));
-  return String(value);
-}
 // Only convert at SDK boundaries requiring JSON numbers. Reject lost precision.
 function numeric(value: string) {
   const n = new D(value).toNumber();
@@ -69,9 +64,18 @@ function withListing(single: Single, list: () => Promise<Open[]>): Broker {
 
 export function createBroker(exchange: Exchange, market: Market): Broker {
   const swap = market === "perp";
+  const credentials = new Set<string>();
+  function id(value: unknown) {
+    check(typeof value === "string" || Number.isSafeInteger(value));
+    check(/^[A-Za-z0-9_-]{1,128}$/.test(String(value)));
+    // Only an opaque order ID may leave the private SDK boundary.
+    for (const secret of credentials) check(!String(value).includes(secret));
+    return String(value);
+  }
   function env(name: string) {
     const value = process.env[exchange.toUpperCase() + "_" + name];
     check(value);
+    if (name !== "ACCOUNT_ID") credentials.add(value);
     return value;
   }
   if (exchange === "hyperliquid") {

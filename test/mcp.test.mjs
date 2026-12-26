@@ -155,3 +155,29 @@ for (const mode of ["stdio", "http"])
       },
     );
   }
+
+test("echoed credentials cannot escape in private SDK responses or logs", async (t) => {
+  const env = credentials("binance");
+  const server = await fixture((req) =>
+    req.path.endsWith("/order")
+      ? { orderId: req.headers["x-mbx-apikey"] }
+      : binanceFixture(req),
+  );
+  t.after(server.close);
+  const { call, dir, stop } = await connect("stdio", server.port, {
+    live: true,
+    env,
+  });
+  t.after(async () => assert.ok(!(await stop()).includes(env.BINANCE_API_KEY)));
+  const result = await call("submit_guarded_order", {
+    ...order,
+    confirmLive: true,
+  });
+  const state = await call("get_session_exposure");
+  const audit = readFileSync(join(dir, readdirSync(dir)[0]), "utf8");
+  assert.ok(
+    !(JSON.stringify({ result, state }) + audit).includes(env.BINANCE_API_KEY),
+  );
+  assert.equal(result.structuredContent.error, "SUBMISSION_UNKNOWN");
+  assert.equal(state.structuredContent.killSwitch, "tripped");
+});

@@ -13,7 +13,9 @@ export function credentials(exchange) {
           }).privateKey.export({ format: "pem", type: "sec1" })
         : random(),
     [prefix + "PASSPHRASE"]: random(),
-    [prefix + "ACCOUNT_ID"]: randomBytes(3).readUIntBE(0, 3).toString(),
+    ...(exchange === "htx"
+      ? { HTX_ACCOUNT_ID: randomBytes(3).readUIntBE(0, 3).toString() }
+      : {}),
     [prefix + "PRIVATE_KEY"]: "0x" + randomBytes(32).toString("hex"),
   };
 }
