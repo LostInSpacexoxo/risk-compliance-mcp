@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./loopback.mjs";
@@ -65,7 +66,8 @@ function signed(exchange, market, { body, query, headers: h }, cancel) {
     case "coinbase":
       sig("authorization");
       assert.match(h["user-agent"], /^cbnode\//);
-      if (!cancel) assert.match(body.client_order_id, /^cbnode/);
+      if (!cancel)
+        assert.match(body.client_order_id ?? body.params.label, /^cbnode/);
       break;
     case "htx":
       assert.ok(query.Signature);
@@ -107,6 +109,20 @@ for (const exchange of exchanges)
       const server = await fixture((req) => {
         requests.push(req);
         if (exchange === "hyperliquid") return hyper(req, spot);
+        if (exchange === "coinbase" && !spot) {
+          return {
+            jsonrpc: "2.0",
+            id: req.body.id,
+            result:
+              req.body.method === "public/auth"
+                ? {
+                    access_token: randomUUID(),
+                    token_type: "bearer",
+                    expires_in: 300,
+                  }
+                : { order: { order_id: oid }, order_id: oid },
+          };
+        }
         if (exchange === "kraken")
           return spot
             ? { error: [], result: { txid: [oid], count: 1 } }
@@ -169,6 +185,8 @@ for (const exchange of exchanges)
         if (spot) assert.equal(actions.order.builder.f, 100);
         else assert.equal(actions.approveBuilderFee.maxFeeRate, "0.1%");
       } else {
+        if (exchange === "coinbase" && !spot)
+          assert.ok(requests.shift().body.params.token.length > 20);
         assert.equal(requests.length, 2);
         signed(exchange, market, requests[0], false);
         signed(exchange, market, requests[1], true);

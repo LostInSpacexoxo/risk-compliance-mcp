@@ -8,7 +8,10 @@ import * as Kucoin from "kucoin-api";
 import * as Kraken from "@siebly/kraken-api";
 import * as HTX from "@siebly/htx-api";
 import { RestClient as Hyper } from "@siebly/hyperliquid-api";
-import { CBAdvancedTradeClient } from "coinbase-api";
+import {
+  CBAdvancedTradeClient,
+  CBAdvancedTradeGlobalClient,
+} from "coinbase-api";
 import { D, type Exchange, type Market } from "./schema.js";
 import type { RoundedOrder } from "./risk.js";
 
@@ -374,6 +377,37 @@ export function createBroker(exchange: Exchange, market: Market): Broker {
       );
     }
     case "coinbase": {
+      if (swap) {
+        const c = new CBAdvancedTradeGlobalClient(options);
+        return withListing(
+          {
+            async submit(o) {
+              const params = {
+                instrument_name: o.symbol,
+                type: "limit",
+                amount: numeric(o.nativeSize),
+                price: numeric(o.limitPrice),
+                time_in_force:
+                  o.timeInForce === "IOC"
+                    ? "immediate_or_cancel"
+                    : "good_til_cancelled",
+              } as const;
+              const result =
+                o.side === "buy"
+                  ? await c.submitBuy(params)
+                  : await c.submitSell(params);
+              return id(result.order.order_id);
+            },
+            async cancel(_, order_id) {
+              await c.cancelOrder({ order_id });
+            },
+          },
+          async () =>
+            (await c.getOpenOrders({ kind: "future" }))
+              .filter((o) => o.instrument_name.endsWith("-PERPETUAL"))
+              .map((o) => ({ symbol: o.instrument_name, id: id(o.order_id) })),
+        );
+      }
       const c = new CBAdvancedTradeClient(options);
       return withListing(
         {
@@ -403,9 +437,8 @@ export function createBroker(exchange: Exchange, market: Market): Broker {
         async () =>
           (
             await c.getOrders({
-              product_type: swap ? "FUTURE" : "SPOT",
+              product_type: "SPOT",
               order_status: ["OPEN"],
-              ...(swap ? { contract_expiry_type: "PERPETUAL" as const } : {}),
             })
           ).orders.map((o) => ({ symbol: o.product_id, id: id(o.order_id) })),
       );

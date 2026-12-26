@@ -88,7 +88,7 @@ export function native({ exchange, market, symbol }: Instrument) {
     case "kucoin":
       return perp ? base + "USDTM" : symbol + "-USDT";
     case "coinbase":
-      return symbol + (perp ? "-PERP-INTX" : "-USD");
+      return symbol + (perp ? "_USDC-PERPETUAL" : "-USD");
     case "kraken":
       return (perp ? "PF_" : "") + base + "USD";
     case "htx":

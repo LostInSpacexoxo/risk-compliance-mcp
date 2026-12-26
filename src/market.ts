@@ -7,7 +7,10 @@ import * as Kucoin from "kucoin-api";
 import * as Kraken from "@siebly/kraken-api";
 import * as HTX from "@siebly/htx-api";
 import { RestClient as Hyper } from "@siebly/hyperliquid-api";
-import { CBAdvancedTradeClient, CBInternationalClient } from "coinbase-api";
+import {
+  CBAdvancedTradeClient,
+  CBAdvancedTradeGlobalClient,
+} from "coinbase-api";
 import { book, unit, rules, perp, type Snapshot } from "./book.js";
 import { D, native, schemas, type Instrument } from "./schema.js";
 
@@ -16,12 +19,10 @@ export async function getMarketRiskSnapshot(
   depth = 20,
 ): Promise<Snapshot> {
   const { market, symbol: requested } = schemas.get_market_risk_snapshot.parse({
-    ...{
-      exchanges: [input.exchange],
-      market: input.market,
-      symbol: input.symbol,
-      depth,
-    },
+    exchanges: [input.exchange],
+    market: input.market,
+    symbol: input.symbol,
+    depth,
   });
   const i = {
     exchange: input.exchange,
@@ -315,18 +316,39 @@ async function read(i: Instrument, depth: number): Promise<Snapshot> {
       );
     }
     case "coinbase": {
+      if (swap) {
+        const c = new CBAdvancedTradeGlobalClient();
+        const params = { instrument_name: symbol };
+        const [b, s] = await Promise.all([
+          c.getOrderBook({ ...params, depth: 50 }),
+          c.getInstrument(params),
+        ]);
+        if (
+          !s.is_active ||
+          s.settlement_period !== "perpetual" ||
+          !symbol.endsWith("_USDC-PERPETUAL")
+        )
+          throw Error();
+        return book(
+          i,
+          depth,
+          b,
+          rules(
+            s.tick_size,
+            s.qty_tick_size ?? s.lot_size ?? s.min_trade_amount,
+            s.min_trade_amount,
+            0,
+          ),
+          perp(b.mark_price, b.index_price, b.current_funding ?? b.funding_8h!),
+        );
+      }
       const c = new CBAdvancedTradeClient(),
         arg = { product_id: symbol };
-      const [b, s, t] = await Promise.all([
+      const [b, s] = await Promise.all([
         c.getPublicProductBook({ ...arg, limit: 50 }),
         c.getPublicProduct(arg),
-        swap
-          ? new CBInternationalClient().getQuotePerInstrument({
-              instrument: symbol.replace(/-INTX$/, ""),
-            })
-          : undefined,
       ]);
-      if (s.product_type !== (swap ? "FUTURE" : "SPOT")) throw Error();
+      if (s.product_type !== "SPOT" || s.trading_disabled) throw Error();
       return book(
         i,
         depth,
@@ -337,12 +359,6 @@ async function read(i: Instrument, depth: number): Promise<Snapshot> {
           s.base_min_size,
           s.quote_min_size,
         ),
-        t &&
-          perp(
-            t.mark_price,
-            t.index_price,
-            s.future_product_details!.perpetual_details!.funding_rate,
-          ),
       );
     }
     case "hyperliquid": {
